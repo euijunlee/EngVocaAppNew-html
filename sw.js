@@ -1,16 +1,17 @@
 /* VocaBloom service worker — offline-first app shell with a fresh-data fallback. */
-const VERSION = 'vocabloom-v4';
+const VERSION = 'vocabloom-v5';
 const CORE = [
   './',
   './index.html',
   './css/app.css?v=4',
-  './js/app.js?v=4',
+  './js/app.bundle.js?v=5',
   './js/core.js',
   './js/store.js',
   './js/ui.js',
   './js/screens.js',
   './manifest.webmanifest',
   './data/vocabulary.json',
+  './data/vocabulary-data.js?v=5',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/apple-touch-icon.png',

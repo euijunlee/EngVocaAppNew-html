@@ -89,9 +89,13 @@ class Store {
   }
 
   async init() {
-    const response = await fetch('./data/vocabulary.json', { cache: 'no-cache' });
-    if (!response.ok) throw new Error(`단어 데이터를 불러오지 못했습니다 (${response.status})`);
-    this.data = await response.json();
+    if (globalThis.__VOCABLOOM_DATA__) {
+      this.data = globalThis.__VOCABLOOM_DATA__;
+    } else {
+      const response = await fetch('./data/vocabulary.json', { cache: 'no-cache' });
+      if (!response.ok) throw new Error(`단어 데이터를 불러오지 못했습니다 (${response.status})`);
+      this.data = await response.json();
+    }
     this.entries = (this.data.entries || []).map((entry, index) => this.normalizeEntry(entry, index));
     this.loadState();
     this.rebuildWords();
@@ -1343,9 +1347,13 @@ class Store {
   }
 
   async reloadSeed() {
-    const response = await fetch('./data/vocabulary.json', { cache: 'no-store' });
-    if (!response.ok) throw new Error('데이터를 다시 불러오지 못했습니다.');
-    this.data = await response.json();
+    if (globalThis.__VOCABLOOM_DATA__) {
+      this.data = globalThis.__VOCABLOOM_DATA__;
+    } else {
+      const response = await fetch('./data/vocabulary.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('데이터를 다시 불러오지 못했습니다.');
+      this.data = await response.json();
+    }
     this.entries = (this.data.entries || []).map((entry, index) => this.normalizeEntry(entry, index));
     this.rebuildWords();
     this.save();
