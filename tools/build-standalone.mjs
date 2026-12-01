@@ -46,5 +46,8 @@ const html = template
   .replace('{{VOCABULARY_DATA}}', vocabulary)
   .replace('{{APP_BUNDLE}}', bundle);
 
-await writeFile(path.join(root, 'index.html'), html, 'utf8');
-console.log(`Built standalone index.html (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(2)} MiB)`);
+await Promise.all([
+  writeFile(path.join(root, 'index.html'), html, 'utf8'),
+  writeFile(path.join(root, 'VocaBloom.html'), html, 'utf8')
+]);
+console.log(`Built index.html + VocaBloom.html (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(2)} MiB each)`);

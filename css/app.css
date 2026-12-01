@@ -775,6 +775,14 @@ img { max-width: 100%; }
 }
 .setting-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .setting-label { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+.reminder-schedule { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); }
+.reminder-day-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+.reminder-day-row:last-child { border-bottom: 0; }
+.reminder-day-row .check-row { padding: 0; }
+.reminder-day-row .check-row span { display: flex; align-items: baseline; gap: 7px; }
+.reminder-day-state { color: var(--muted); font-size: 11px; font-weight: 500; }
+.reminder-day-row .time-input { min-height: 42px; width: 126px; background: #fff; }
+.reminder-day-row .time-input:disabled { opacity: .48; background: #eeeaf4; }
 
 /* ---------------------------------------------------------------- home extras */
 .resume-card { border-color: #dcd0fb; background: linear-gradient(140deg, #f7f2ff, #fff 70%); }
@@ -932,6 +940,9 @@ img { max-width: 100%; }
   .stat span { white-space: normal; }
   .bottom-nav { padding-left: calc(3px + var(--safe-left)); padding-right: calc(3px + var(--safe-right)); }
   .nav-item { font-size: 9.5px; }
+  .reminder-day-row { gap: 7px; padding-left: 9px; padding-right: 9px; }
+  .reminder-day-row .time-input { width: 112px; padding-left: 8px; padding-right: 8px; }
+  .reminder-day-state { display: none !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

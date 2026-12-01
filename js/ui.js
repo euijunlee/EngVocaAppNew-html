@@ -243,14 +243,27 @@ const REMINDER_TITLE = 'VocaBloom 🌸';
 const REMINDER_MESSAGE = '오늘의 영어 단어 공부를 시작할 시간이에요!';
 const REMINDER_WINDOW_MS = 10 * 60 * 1000;
 
-function fireNotification(title, body, { silentOnly = false } = {}) {
+async function fireNotification(title, body, { silentOnly = false, tagName = 'vocabloom-daily-reminder' } = {}) {
   if (notificationSupported() && Notification.permission === 'granted') {
     try {
+      if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (registration) {
+          await registration.showNotification(title, {
+            body,
+            icon: 'assets/icon-192.png',
+            badge: 'assets/icon-192.png',
+            tag: tagName,
+            renotify: true
+          });
+          return;
+        }
+      }
       const note = new Notification(title, {
         body,
         icon: 'assets/icon-192.png',
         badge: 'assets/icon-192.png',
-        tag: 'vocabloom-daily-reminder',
+        tag: tagName,
         renotify: true
       });
       note.onclick = () => {
@@ -272,11 +285,13 @@ function checkReminder() {
   const today = dayKey(now);
   if (prefs.reminderLastFiredDay === today) return;
   const isoDay = date.getDay() === 0 ? 7 : date.getDay();
-  const days = Array.isArray(prefs.reminderDays) && prefs.reminderDays.length ? prefs.reminderDays : [1, 2, 3, 4, 5, 6, 7];
-  if (!days.includes(isoDay)) return;
-  const targetMinutes = Number(prefs.dailyReminderHour || 0) * 60 + Number(prefs.dailyReminderMinute || 0);
+  const schedule = prefs.reminderSchedule || {};
+  const scheduledTime = schedule[isoDay];
+  if (!scheduledTime || !/^([01]\d|2[0-3]):[0-5]\d$/.test(scheduledTime)) return;
+  const [targetHour, targetMinute] = scheduledTime.split(':').map(Number);
+  const targetMinutes = targetHour * 60 + targetMinute;
   const nowMinutes = date.getHours() * 60 + date.getMinutes();
-  const diffMs = now - (new Date(now).setHours(prefs.dailyReminderHour || 0, prefs.dailyReminderMinute || 0, 0, 0));
+  const diffMs = now - (new Date(now).setHours(targetHour, targetMinute, 0, 0));
   if (nowMinutes < targetMinutes || diffMs > REMINDER_WINDOW_MS) return;
   store.updatePrefs({ reminderLastFiredDay: today });
   fireNotification(REMINDER_TITLE, REMINDER_MESSAGE);
@@ -288,6 +303,10 @@ export function startReminderLoop() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkReminder();
   });
+}
+
+export function sendReminderPreview() {
+  return fireNotification(REMINDER_TITLE, REMINDER_MESSAGE, { tagName: 'vocabloom-reminder-preview' });
 }
 
 export { REMINDER_TITLE, REMINDER_MESSAGE };

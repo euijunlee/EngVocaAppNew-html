@@ -1,7 +1,7 @@
 /* VocaBloom service worker — offline-first app shell with a fresh-data fallback. */
-const VERSION = 'vocabloom-v6';
+const VERSION = 'vocabloom-v7';
 const CORE = [
-  './index.html',
+  './VocaBloom.html',
   './manifest.webmanifest',
   './assets/icon-192.png',
   './assets/icon-512.png',
@@ -38,10 +38,10 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((response) => {
           const copy = response.clone();
-          caches.open(VERSION).then((cache) => cache.put('./index.html', copy));
+          caches.open(VERSION).then((cache) => cache.put('./VocaBloom.html', copy));
           return response;
         })
-        .catch(() => caches.match('./index.html').then((hit) => hit || caches.match('./')))
+        .catch(() => caches.match('./VocaBloom.html'))
     );
     return;
   }
@@ -71,6 +71,20 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       });
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      const existing = clients.find((client) => 'focus' in client);
+      if (existing) {
+        existing.navigate('./#/home');
+        return existing.focus();
+      }
+      return self.clients.openWindow('./#/home');
     })
   );
 });

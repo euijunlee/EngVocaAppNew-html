@@ -245,6 +245,15 @@
         dailyReminderHour: 20,
         dailyReminderMinute: 0,
         reminderDays: [1, 2, 3, 4, 5, 6, 7],
+        reminderSchedule: {
+          1: "20:00",
+          2: "20:00",
+          3: "20:00",
+          4: "20:00",
+          5: "20:00",
+          6: "20:00",
+          7: "20:00"
+        },
         reminderLastFiredDay: "",
         seedVersion: SEED_VERSION,
         acknowledgedGradeCompletions: []
@@ -335,6 +344,7 @@
       };
     }
     loadState() {
+      var _a;
       let raw = null;
       try {
         raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
@@ -342,6 +352,18 @@
         raw = null;
       }
       this.state = mergedState(raw);
+      const legacyTime = `${String(this.state.prefs.dailyReminderHour ?? 20).padStart(2, "0")}:${String(this.state.prefs.dailyReminderMinute ?? 0).padStart(2, "0")}`;
+      const legacyDays = Array.isArray(this.state.prefs.reminderDays) ? this.state.prefs.reminderDays : [1, 2, 3, 4, 5, 6, 7];
+      const savedSchedule = (_a = raw == null ? void 0 : raw.prefs) == null ? void 0 : _a.reminderSchedule;
+      const validTime = (value) => typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+      this.state.prefs.reminderSchedule = Object.fromEntries(
+        [1, 2, 3, 4, 5, 6, 7].map((day) => {
+          if (savedSchedule && Object.prototype.hasOwnProperty.call(savedSchedule, day)) {
+            return [day, validTime(savedSchedule[day]) ? savedSchedule[day] : null];
+          }
+          return [day, legacyDays.includes(day) ? legacyTime : null];
+        })
+      );
       this.state.prefs.seedVersion = SEED_VERSION;
       this.state.prefs.gradeLevel = grade(this.state.prefs.gradeLevel).code;
       this.state.prefs.dailyGoal = GOAL_OPTIONS.includes(Number(this.state.prefs.dailyGoal)) ? Number(this.state.prefs.dailyGoal) : 10;
@@ -1663,14 +1685,27 @@
   var REMINDER_TITLE = "VocaBloom \u{1F338}";
   var REMINDER_MESSAGE = "\uC624\uB298\uC758 \uC601\uC5B4 \uB2E8\uC5B4 \uACF5\uBD80\uB97C \uC2DC\uC791\uD560 \uC2DC\uAC04\uC774\uC5D0\uC694!";
   var REMINDER_WINDOW_MS = 10 * 60 * 1e3;
-  function fireNotification(title, body, { silentOnly = false } = {}) {
+  async function fireNotification(title, body, { silentOnly = false, tagName = "vocabloom-daily-reminder" } = {}) {
     if (notificationSupported() && Notification.permission === "granted") {
       try {
+        if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+          const registration = await navigator.serviceWorker.getRegistration();
+          if (registration) {
+            await registration.showNotification(title, {
+              body,
+              icon: "assets/icon-192.png",
+              badge: "assets/icon-192.png",
+              tag: tagName,
+              renotify: true
+            });
+            return;
+          }
+        }
         const note = new Notification(title, {
           body,
           icon: "assets/icon-192.png",
           badge: "assets/icon-192.png",
-          tag: "vocabloom-daily-reminder",
+          tag: tagName,
           renotify: true
         });
         note.onclick = () => {
@@ -1695,11 +1730,13 @@
     const today = dayKey(now);
     if (prefs.reminderLastFiredDay === today) return;
     const isoDay = date.getDay() === 0 ? 7 : date.getDay();
-    const days = Array.isArray(prefs.reminderDays) && prefs.reminderDays.length ? prefs.reminderDays : [1, 2, 3, 4, 5, 6, 7];
-    if (!days.includes(isoDay)) return;
-    const targetMinutes = Number(prefs.dailyReminderHour || 0) * 60 + Number(prefs.dailyReminderMinute || 0);
+    const schedule = prefs.reminderSchedule || {};
+    const scheduledTime = schedule[isoDay];
+    if (!scheduledTime || !/^([01]\d|2[0-3]):[0-5]\d$/.test(scheduledTime)) return;
+    const [targetHour, targetMinute] = scheduledTime.split(":").map(Number);
+    const targetMinutes = targetHour * 60 + targetMinute;
     const nowMinutes = date.getHours() * 60 + date.getMinutes();
-    const diffMs = now - new Date(now).setHours(prefs.dailyReminderHour || 0, prefs.dailyReminderMinute || 0, 0, 0);
+    const diffMs = now - new Date(now).setHours(targetHour, targetMinute, 0, 0);
     if (nowMinutes < targetMinutes || diffMs > REMINDER_WINDOW_MS) return;
     store.updatePrefs({ reminderLastFiredDay: today });
     fireNotification(REMINDER_TITLE, REMINDER_MESSAGE);
@@ -1710,6 +1747,9 @@
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) checkReminder();
     });
+  }
+  function sendReminderPreview() {
+    return fireNotification(REMINDER_TITLE, REMINDER_MESSAGE, { tagName: "vocabloom-reminder-preview" });
   }
   function tag(text, tone = "", extra = "") {
     return `<span class="tag ${tone} ${extra}">${escapeHtml(text)}</span>`;
@@ -2421,8 +2461,8 @@
     const recent = store.recentSessions(6);
     const ttsIssue = prefs.ttsEnabled ? ttsProblem() : null;
     const permission = notificationPermission();
-    const reminderDays = Array.isArray(prefs.reminderDays) && prefs.reminderDays.length ? prefs.reminderDays : [1, 2, 3, 4, 5, 6, 7];
     const timeValue = `${String(prefs.dailyReminderHour ?? 20).padStart(2, "0")}:${String(prefs.dailyReminderMinute ?? 0).padStart(2, "0")}`;
+    const reminderSchedule = prefs.reminderSchedule || {};
     const activeTypeCount = store.activeTypes().length;
     const attribution = [
       ["\uAC80\uC218 \uB2E8\uC5B4 \xB7 \uC6D0\uBB38 \uB73B \xB7 \uC608\uBB38", "\uC81C\uACF5\uBC1B\uC740 \uC9111~\uACE03 \uD559\uB144\uBCC4 \uAC80\uC218 \uC5D1\uC140 6\uAC1C (7,061\uAC1C)"],
@@ -2524,20 +2564,28 @@
         ${cardHeader("\uD559\uC2B5 \uC54C\uB9BC", "\uC815\uD55C \uC2DC\uAC04\uC5D0 \uC624\uB298\uC758 \uD559\uC2B5\uC744 \uC2DC\uC791\uD558\uB3C4\uB85D \uC54C\uB824 \uB4DC\uB824\uC694.", iconTile("bell", "pink"))}
         ${settingsRow(prefs.dailyReminderEnabled ? "\uC0AC\uC6A9\uD568" : "\uC0AC\uC6A9 \uC548 \uD568", switchControl('id="reminder-toggle"', prefs.dailyReminderEnabled))}
         ${prefs.dailyReminderEnabled ? `
-          <div class="setting-row">
-            <div class="grow"><div class="setting-label">\uC54C\uB9BC \uC2DC\uAC04</div><div class="tiny muted">\uBE0C\uB77C\uC6B0\uC800\uAC00 \uC5F4\uB824 \uC788\uC744 \uB54C \uC54C\uB824 \uB4DC\uB9BD\uB2C8\uB2E4.</div></div>
-            <input class="input time-input" id="reminder-time" type="time" value="${timeValue}" aria-label="\uC54C\uB9BC \uC2DC\uAC04">
-          </div>
-          <div class="setting-label mt-2">\uC54C\uB9BC \uC694\uC77C</div>
-          <div class="chip-row mt-2">
-            ${WEEKDAYS.map(({ day, label }) => chip(label, reminderDays.includes(day), `data-reminder-day="${day}"`)).join("")}
+          <div class="setting-label mt-2">\uC694\uC77C\uBCC4 \uC54C\uB9BC \uC2DC\uAC04</div>
+          <div class="tiny muted">\uACF5\uBD80\uD560 \uC694\uC77C\uC744 \uCF1C\uACE0 \uAC01 \uC694\uC77C\uC758 \uC2DC\uAC04\uC744 \uC790\uC720\uB86D\uAC8C \uC815\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.</div>
+          <div class="reminder-schedule mt-2">
+            ${WEEKDAYS.map(({ day, label }) => {
+      const scheduled = reminderSchedule[day];
+      return `<div class="reminder-day-row">
+                <label class="check-row grow">
+                  <input type="checkbox" data-reminder-enabled-day="${day}" ${scheduled ? "checked" : ""}>
+                  <span><b>${label}\uC694\uC77C</b><span class="reminder-day-state">${scheduled ? "\uC54C\uB9BC \uC0AC\uC6A9" : "\uC54C\uB9BC \uB054"}</span></span>
+                </label>
+                <input class="input time-input" data-reminder-time-day="${day}" type="time" value="${escapeAttr(scheduled || timeValue)}"
+                  aria-label="${label}\uC694\uC77C \uC54C\uB9BC \uC2DC\uAC04" ${scheduled ? "" : "disabled"}>
+              </div>`;
+    }).join("")}
           </div>
           <div class="mt-3">${sectionHeader("\uBBF8\uB9AC\uBCF4\uAE30")}</div>
           <div class="preview-card mt-2">
             <div class="preview-title">${escapeHtml(REMINDER_TITLE)}</div>
             <div class="tiny muted">${escapeHtml(REMINDER_MESSAGE)}</div>
           </div>
-          ${notificationSupported() ? permission === "granted" ? infoBanner("\uBE0C\uB77C\uC6B0\uC800 \uC54C\uB9BC\uC774 \uD5C8\uC6A9\uB418\uC5B4 \uC788\uC2B5\uB2C8\uB2E4. \uC571\uC774 \uC5F4\uB824 \uC788\uC73C\uBA74 \uC124\uC815\uD55C \uC2DC\uAC04\uC5D0 \uC54C\uB9BC\uC744 \uBCF4\uB0C5\uB2C8\uB2E4.", "success") : permission === "denied" ? infoBanner("\uC54C\uB9BC \uAD8C\uD55C\uC774 \uCC28\uB2E8\uB418\uC5B4 \uC788\uC5B4 \uC2E4\uC81C \uC54C\uB9BC\uC774 \uC624\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uBE0C\uB77C\uC6B0\uC800 \uC0AC\uC774\uD2B8 \uC124\uC815\uC5D0\uC11C \uC54C\uB9BC\uC744 \uD5C8\uC6A9\uD574 \uC8FC\uC138\uC694.", "warning") : infoBanner("\uC54C\uB9BC\uC744 \uCF1C\uBA74 \uBE0C\uB77C\uC6B0\uC800\uAC00 \uAD8C\uD55C\uC744 \uC694\uCCAD\uD569\uB2C8\uB2E4. \uD5C8\uC6A9\uD558\uC9C0 \uC54A\uC73C\uBA74 \uC571 \uC548\uC758 \uC548\uB0B4\uB85C \uB300\uC2E0 \uC54C\uB824 \uB4DC\uB9BD\uB2C8\uB2E4.") : infoBanner("\uC774 \uBE0C\uB77C\uC6B0\uC800\uB294 \uC54C\uB9BC\uC744 \uC9C0\uC6D0\uD558\uC9C0 \uC54A\uC544 \uC571 \uC548\uC758 \uC548\uB0B4\uB85C\uB9CC \uC54C\uB824 \uB4DC\uB9BD\uB2C8\uB2E4.", "warning")}
+          ${notificationSupported() ? permission === "granted" ? infoBanner("\uBE0C\uB77C\uC6B0\uC800 \uC54C\uB9BC\uC774 \uD5C8\uC6A9\uB418\uC5B4 \uC788\uC2B5\uB2C8\uB2E4. \uC571 \uB610\uB294 \uD648 \uD654\uBA74\uC5D0 \uCD94\uAC00\uD55C VocaBloom\uC774 \uC2E4\uD589 \uC911\uC77C \uB54C \uC124\uC815\uD55C \uC2DC\uAC04\uC5D0 \uC54C\uB9BC\uC744 \uBCF4\uB0C5\uB2C8\uB2E4.", "success") : permission === "denied" ? infoBanner("\uC54C\uB9BC \uAD8C\uD55C\uC774 \uCC28\uB2E8\uB418\uC5B4 \uC788\uC5B4 \uC2E4\uC81C \uC54C\uB9BC\uC774 \uC624\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uBE0C\uB77C\uC6B0\uC800 \uC0AC\uC774\uD2B8 \uC124\uC815\uC5D0\uC11C \uC54C\uB9BC\uC744 \uD5C8\uC6A9\uD574 \uC8FC\uC138\uC694.", "warning") : infoBanner("\uC54C\uB9BC\uC744 \uCF1C\uBA74 \uBE0C\uB77C\uC6B0\uC800\uAC00 \uAD8C\uD55C\uC744 \uC694\uCCAD\uD569\uB2C8\uB2E4. \uD5C8\uC6A9\uD558\uC9C0 \uC54A\uC73C\uBA74 \uC571 \uC548\uC758 \uC548\uB0B4\uB85C \uB300\uC2E0 \uC54C\uB824 \uB4DC\uB9BD\uB2C8\uB2E4.") : infoBanner("\uC774 \uBE0C\uB77C\uC6B0\uC800\uB294 \uC2DC\uC2A4\uD15C \uC54C\uB9BC\uC744 \uC9C0\uC6D0\uD558\uC9C0 \uC54A\uC544 \uC571 \uC548\uC758 \uC548\uB0B4\uB85C\uB9CC \uC54C\uB824 \uB4DC\uB9BD\uB2C8\uB2E4.", "warning")}
+          <div class="mt-2">${infoBanner("\uC11C\uBC84 \uC5C6\uB294 \uC815\uC801 \uC571\uC774\uBBC0\uB85C \uBE0C\uB77C\uC6B0\uC800\uB97C \uC644\uC804\uD788 \uC885\uB8CC\uD558\uAC70\uB098 \uC6B4\uC601\uCCB4\uC81C\uAC00 \uC571\uC744 \uC911\uC9C0\uD558\uBA74 \uC608\uC57D \uC54C\uB9BC\uC744 \uC2E4\uD589\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uC815\uD655\uD55C \uC54C\uB9BC\uC744 \uBC1B\uC73C\uB824\uBA74 \uD648 \uD654\uBA74\uC5D0 \uCD94\uAC00\uD55C \uB4A4 \uC571\uC744 \uC2E4\uD589 \uC0C1\uD0DC\uB85C \uC720\uC9C0\uD574 \uC8FC\uC138\uC694.", "warning")}</div>
           <button type="button" class="btn secondary mt-2" id="reminder-preview">${icon("bell", 17)}\uBBF8\uB9AC\uBCF4\uAE30 \uC54C\uB9BC \uBCF4\uB0B4\uAE30</button>
         ` : `<div class="mt-2">${infoBanner("\uC54C\uB9BC\uC744 \uB044\uBA74 \uC608\uC57D\uB41C \uC54C\uB9BC\uB3C4 \uD568\uAED8 \uCDE8\uC18C\uB429\uB2C8\uB2E4.")}</div>`}
       </section>
@@ -2570,7 +2618,7 @@
     return {
       html,
       mount(root) {
-        var _a2, _b2, _c2, _d2, _e, _f, _g, _h;
+        var _a2, _b2, _c2, _d2, _e, _f, _g;
         const nameInput = root.querySelector("#profile-name");
         const saveName = root.querySelector("#save-name");
         if (nameInput && saveName) {
@@ -2640,38 +2688,31 @@
           store.updatePrefs({ dailyReminderEnabled: enabled, reminderLastFiredDay: enabled ? "" : store.prefs.reminderLastFiredDay });
           ctx.rerender();
         });
-        (_c2 = root.querySelector("#reminder-time")) == null ? void 0 : _c2.addEventListener("change", (event) => {
-          const [hour, minute] = String(event.target.value || "").split(":").map(Number);
-          if (!Number.isFinite(hour) || !Number.isFinite(minute)) return;
-          store.updatePrefs({ dailyReminderHour: hour, dailyReminderMinute: minute, reminderLastFiredDay: "" });
-          toast(`\uC54C\uB9BC \uC2DC\uAC04\uC744 ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}\uB85C \uBC14\uAFE8\uC5B4\uC694.`, "success", "clock");
-        });
-        root.querySelectorAll("[data-reminder-day]").forEach((button) => {
-          button.addEventListener("click", () => {
-            const day = Number(button.dataset.reminderDay);
-            const current = Array.isArray(store.prefs.reminderDays) && store.prefs.reminderDays.length ? [...store.prefs.reminderDays] : [1, 2, 3, 4, 5, 6, 7];
-            const next = current.includes(day) ? current.filter((value) => value !== day) : [...current, day].sort((a, b) => a - b);
-            if (!next.length) {
-              toast("\uC694\uC77C\uC744 \uD55C \uAC1C \uC774\uC0C1 \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.", "warning", "warn");
-              return;
-            }
-            store.updatePrefs({ reminderDays: next, reminderLastFiredDay: "" });
+        root.querySelectorAll("[data-reminder-enabled-day]").forEach((input) => {
+          input.addEventListener("change", () => {
+            const day = Number(input.dataset.reminderEnabledDay);
+            const timeInput = root.querySelector(`[data-reminder-time-day="${day}"]`);
+            const schedule = { ...store.prefs.reminderSchedule || {} };
+            schedule[day] = input.checked ? (timeInput == null ? void 0 : timeInput.value) || timeValue : null;
+            store.updatePrefs({ reminderSchedule: schedule, reminderLastFiredDay: "" });
             ctx.rerender();
           });
         });
-        (_d2 = root.querySelector("#reminder-preview")) == null ? void 0 : _d2.addEventListener("click", async () => {
-          if (notificationSupported() && Notification.permission !== "granted") await requestNotificationPermission();
-          if (notificationSupported() && Notification.permission === "granted") {
-            try {
-              new Notification(REMINDER_TITLE, { body: REMINDER_MESSAGE, icon: "assets/icon-192.png", tag: "vocabloom-preview" });
-            } catch {
-              toast(REMINDER_MESSAGE, "", "bell", 6e3);
-            }
-          } else {
-            toast(REMINDER_MESSAGE, "", "bell", 6e3);
-          }
+        root.querySelectorAll("[data-reminder-time-day]").forEach((input) => {
+          input.addEventListener("change", () => {
+            var _a3;
+            if (!input.value) return;
+            const day = Number(input.dataset.reminderTimeDay);
+            const schedule = { ...store.prefs.reminderSchedule || {}, [day]: input.value };
+            store.updatePrefs({ reminderSchedule: schedule, reminderLastFiredDay: "" });
+            toast(`${((_a3 = WEEKDAYS.find((item) => item.day === day)) == null ? void 0 : _a3.label) || ""}\uC694\uC77C \uC54C\uB9BC \uC2DC\uAC04\uC744 \uC800\uC7A5\uD588\uC5B4\uC694.`, "success", "check");
+          });
         });
-        (_e = root.querySelector("#reload-seed")) == null ? void 0 : _e.addEventListener("click", async (event) => {
+        (_c2 = root.querySelector("#reminder-preview")) == null ? void 0 : _c2.addEventListener("click", async () => {
+          if (notificationSupported() && Notification.permission !== "granted") await requestNotificationPermission();
+          await sendReminderPreview();
+        });
+        (_d2 = root.querySelector("#reload-seed")) == null ? void 0 : _d2.addEventListener("click", async (event) => {
           const button = event.currentTarget;
           button.disabled = true;
           button.innerHTML = `${icon("refresh", 17)}\uBD88\uB7EC\uC624\uB294 \uC911\u2026`;
@@ -2685,7 +2726,7 @@
             toast((error == null ? void 0 : error.message) || "\uB370\uC774\uD130\uB97C \uB2E4\uC2DC \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.", "warning", "warn");
           }
         });
-        (_f = root.querySelector("#export-data")) == null ? void 0 : _f.addEventListener("click", () => {
+        (_e = root.querySelector("#export-data")) == null ? void 0 : _e.addEventListener("click", () => {
           const payload = {
             exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
             app: "VocaBloom Web",
@@ -2703,10 +2744,10 @@
           setTimeout(() => URL.revokeObjectURL(url), 2e3);
           toast("\uD559\uC2B5 \uAE30\uB85D\uC744 JSON \uD30C\uC77C\uB85C \uB0B4\uB824\uBC1B\uC558\uC5B4\uC694.", "success", "download");
         });
-        (_g = root.querySelector("#open-github")) == null ? void 0 : _g.addEventListener("click", () => {
+        (_f = root.querySelector("#open-github")) == null ? void 0 : _f.addEventListener("click", () => {
           window.open("https://github.com/euijunlee/EngVocaAppNew", "_blank", "noopener");
         });
-        (_h = root.querySelector("#restart-onboarding")) == null ? void 0 : _h.addEventListener("click", async () => {
+        (_g = root.querySelector("#restart-onboarding")) == null ? void 0 : _g.addEventListener("click", async () => {
           const yes = await confirmDialog({
             title: "\uCD08\uAE30 \uC124\uC815 \uB2E4\uC2DC \uD558\uAE30",
             message: "\uC774\uB984\uACFC \uCE90\uB9AD\uD130\uB97C \uB2E4\uC2DC \uACE0\uB985\uB2C8\uB2E4. \uD559\uC2B5 \uAE30\uB85D\xB7\uC624\uB2F5\xB7\uC990\uACA8\uCC3E\uAE30\uB294 \uADF8\uB300\uB85C \uB0A8\uC2B5\uB2C8\uB2E4. \uACC4\uC18D\uD560\uAE4C\uC694?",

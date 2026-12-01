@@ -28,6 +28,10 @@ function defaultState() {
       dailyReminderHour: 20,
       dailyReminderMinute: 0,
       reminderDays: [1, 2, 3, 4, 5, 6, 7],
+      reminderSchedule: {
+        1: '20:00', 2: '20:00', 3: '20:00', 4: '20:00',
+        5: '20:00', 6: '20:00', 7: '20:00'
+      },
       reminderLastFiredDay: '',
       seedVersion: SEED_VERSION,
       acknowledgedGradeCompletions: []
@@ -130,6 +134,18 @@ class Store {
       raw = null;
     }
     this.state = mergedState(raw);
+    const legacyTime = `${String(this.state.prefs.dailyReminderHour ?? 20).padStart(2, '0')}:${String(this.state.prefs.dailyReminderMinute ?? 0).padStart(2, '0')}`;
+    const legacyDays = Array.isArray(this.state.prefs.reminderDays) ? this.state.prefs.reminderDays : [1, 2, 3, 4, 5, 6, 7];
+    const savedSchedule = raw?.prefs?.reminderSchedule;
+    const validTime = (value) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+    this.state.prefs.reminderSchedule = Object.fromEntries(
+      [1, 2, 3, 4, 5, 6, 7].map((day) => {
+        if (savedSchedule && Object.prototype.hasOwnProperty.call(savedSchedule, day)) {
+          return [day, validTime(savedSchedule[day]) ? savedSchedule[day] : null];
+        }
+        return [day, legacyDays.includes(day) ? legacyTime : null];
+      })
+    );
     this.state.prefs.seedVersion = SEED_VERSION;
     this.state.prefs.gradeLevel = grade(this.state.prefs.gradeLevel).code;
     this.state.prefs.dailyGoal = GOAL_OPTIONS.includes(Number(this.state.prefs.dailyGoal))

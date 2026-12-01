@@ -9,7 +9,7 @@ import {
   REMINDER_MESSAGE, REMINDER_TITLE, confirmDialog, deckCard, dueText, emptyState,
   favoriteButton, infoBanner, kv, notificationPermission, notificationSupported,
   openModal, progressBar, progressRing, requestNotificationPermission, sectionHeader,
-  sessionModeLabel, sessionRow, speak, statRow, tag, toast, topBar, ttsProblem, ttsSupported,
+  sendReminderPreview, sessionModeLabel, sessionRow, speak, statRow, tag, toast, topBar, ttsProblem, ttsSupported,
   wordRow
 } from './ui.js';
 
@@ -642,9 +642,8 @@ export function profile(ctx) {
   const recent = store.recentSessions(6);
   const ttsIssue = prefs.ttsEnabled ? ttsProblem() : null;
   const permission = notificationPermission();
-  const reminderDays = Array.isArray(prefs.reminderDays) && prefs.reminderDays.length
-    ? prefs.reminderDays : [1, 2, 3, 4, 5, 6, 7];
   const timeValue = `${String(prefs.dailyReminderHour ?? 20).padStart(2, '0')}:${String(prefs.dailyReminderMinute ?? 0).padStart(2, '0')}`;
+  const reminderSchedule = prefs.reminderSchedule || {};
   const activeTypeCount = store.activeTypes().length;
 
   const attribution = [
@@ -750,13 +749,20 @@ export function profile(ctx) {
         ${cardHeader('학습 알림', '정한 시간에 오늘의 학습을 시작하도록 알려 드려요.', iconTile('bell', 'pink'))}
         ${settingsRow(prefs.dailyReminderEnabled ? '사용함' : '사용 안 함', switchControl('id="reminder-toggle"', prefs.dailyReminderEnabled))}
         ${prefs.dailyReminderEnabled ? `
-          <div class="setting-row">
-            <div class="grow"><div class="setting-label">알림 시간</div><div class="tiny muted">브라우저가 열려 있을 때 알려 드립니다.</div></div>
-            <input class="input time-input" id="reminder-time" type="time" value="${timeValue}" aria-label="알림 시간">
-          </div>
-          <div class="setting-label mt-2">알림 요일</div>
-          <div class="chip-row mt-2">
-            ${WEEKDAYS.map(({ day, label }) => chip(label, reminderDays.includes(day), `data-reminder-day="${day}"`)).join('')}
+          <div class="setting-label mt-2">요일별 알림 시간</div>
+          <div class="tiny muted">공부할 요일을 켜고 각 요일의 시간을 자유롭게 정할 수 있습니다.</div>
+          <div class="reminder-schedule mt-2">
+            ${WEEKDAYS.map(({ day, label }) => {
+              const scheduled = reminderSchedule[day];
+              return `<div class="reminder-day-row">
+                <label class="check-row grow">
+                  <input type="checkbox" data-reminder-enabled-day="${day}" ${scheduled ? 'checked' : ''}>
+                  <span><b>${label}요일</b><span class="reminder-day-state">${scheduled ? '알림 사용' : '알림 끔'}</span></span>
+                </label>
+                <input class="input time-input" data-reminder-time-day="${day}" type="time" value="${escapeAttr(scheduled || timeValue)}"
+                  aria-label="${label}요일 알림 시간" ${scheduled ? '' : 'disabled'}>
+              </div>`;
+            }).join('')}
           </div>
           <div class="mt-3">${sectionHeader('미리보기')}</div>
           <div class="preview-card mt-2">
@@ -765,11 +771,12 @@ export function profile(ctx) {
           </div>
           ${notificationSupported()
             ? permission === 'granted'
-              ? infoBanner('브라우저 알림이 허용되어 있습니다. 앱이 열려 있으면 설정한 시간에 알림을 보냅니다.', 'success')
+              ? infoBanner('브라우저 알림이 허용되어 있습니다. 앱 또는 홈 화면에 추가한 VocaBloom이 실행 중일 때 설정한 시간에 알림을 보냅니다.', 'success')
               : permission === 'denied'
                 ? infoBanner('알림 권한이 차단되어 있어 실제 알림이 오지 않습니다. 브라우저 사이트 설정에서 알림을 허용해 주세요.', 'warning')
                 : infoBanner('알림을 켜면 브라우저가 권한을 요청합니다. 허용하지 않으면 앱 안의 안내로 대신 알려 드립니다.')
-            : infoBanner('이 브라우저는 알림을 지원하지 않아 앱 안의 안내로만 알려 드립니다.', 'warning')}
+            : infoBanner('이 브라우저는 시스템 알림을 지원하지 않아 앱 안의 안내로만 알려 드립니다.', 'warning')}
+          <div class="mt-2">${infoBanner('서버 없는 정적 앱이므로 브라우저를 완전히 종료하거나 운영체제가 앱을 중지하면 예약 알림을 실행할 수 없습니다. 정확한 알림을 받으려면 홈 화면에 추가한 뒤 앱을 실행 상태로 유지해 주세요.', 'warning')}</div>
           <button type="button" class="btn secondary mt-2" id="reminder-preview">${icon('bell', 17)}미리보기 알림 보내기</button>
         ` : `<div class="mt-2">${infoBanner('알림을 끄면 예약된 알림도 함께 취소됩니다.')}</div>`}
       </section>
@@ -873,36 +880,30 @@ export function profile(ctx) {
         ctx.rerender();
       });
 
-      root.querySelector('#reminder-time')?.addEventListener('change', (event) => {
-        const [hour, minute] = String(event.target.value || '').split(':').map(Number);
-        if (!Number.isFinite(hour) || !Number.isFinite(minute)) return;
-        store.updatePrefs({ dailyReminderHour: hour, dailyReminderMinute: minute, reminderLastFiredDay: '' });
-        toast(`알림 시간을 ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}로 바꿨어요.`, 'success', 'clock');
+      root.querySelectorAll('[data-reminder-enabled-day]').forEach((input) => {
+        input.addEventListener('change', () => {
+          const day = Number(input.dataset.reminderEnabledDay);
+          const timeInput = root.querySelector(`[data-reminder-time-day="${day}"]`);
+          const schedule = { ...(store.prefs.reminderSchedule || {}) };
+          schedule[day] = input.checked ? (timeInput?.value || timeValue) : null;
+          store.updatePrefs({ reminderSchedule: schedule, reminderLastFiredDay: '' });
+          ctx.rerender();
+        });
       });
 
-      root.querySelectorAll('[data-reminder-day]').forEach((button) => {
-        button.addEventListener('click', () => {
-          const day = Number(button.dataset.reminderDay);
-          const current = Array.isArray(store.prefs.reminderDays) && store.prefs.reminderDays.length
-            ? [...store.prefs.reminderDays] : [1, 2, 3, 4, 5, 6, 7];
-          const next = current.includes(day) ? current.filter((value) => value !== day) : [...current, day].sort((a, b) => a - b);
-          if (!next.length) { toast('요일을 한 개 이상 선택해 주세요.', 'warning', 'warn'); return; }
-          store.updatePrefs({ reminderDays: next, reminderLastFiredDay: '' });
-          ctx.rerender();
+      root.querySelectorAll('[data-reminder-time-day]').forEach((input) => {
+        input.addEventListener('change', () => {
+          if (!input.value) return;
+          const day = Number(input.dataset.reminderTimeDay);
+          const schedule = { ...(store.prefs.reminderSchedule || {}), [day]: input.value };
+          store.updatePrefs({ reminderSchedule: schedule, reminderLastFiredDay: '' });
+          toast(`${WEEKDAYS.find((item) => item.day === day)?.label || ''}요일 알림 시간을 저장했어요.`, 'success', 'check');
         });
       });
 
       root.querySelector('#reminder-preview')?.addEventListener('click', async () => {
         if (notificationSupported() && Notification.permission !== 'granted') await requestNotificationPermission();
-        if (notificationSupported() && Notification.permission === 'granted') {
-          try {
-            new Notification(REMINDER_TITLE, { body: REMINDER_MESSAGE, icon: 'assets/icon-192.png', tag: 'vocabloom-preview' });
-          } catch {
-            toast(REMINDER_MESSAGE, '', 'bell', 6000);
-          }
-        } else {
-          toast(REMINDER_MESSAGE, '', 'bell', 6000);
-        }
+        await sendReminderPreview();
       });
 
       root.querySelector('#reload-seed')?.addEventListener('click', async (event) => {
@@ -2279,4 +2280,3 @@ export const screens = {
   onboarding,
   notFound
 };
-
