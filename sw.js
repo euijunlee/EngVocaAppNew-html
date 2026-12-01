@@ -1,10 +1,10 @@
 /* VocaBloom service worker — offline-first app shell with a fresh-data fallback. */
-const VERSION = 'vocabloom-v2';
+const VERSION = 'vocabloom-v4';
 const CORE = [
   './',
   './index.html',
-  './css/app.css',
-  './js/app.js',
+  './css/app.css?v=4',
+  './js/app.js?v=4',
   './js/core.js',
   './js/store.js',
   './js/ui.js',
