@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#9074E8">
+  <meta name="description" content="VocaBloom — 중·고등학생을 위한 영어 단어 학습 웹 앱. 8,147개의 단어·숙어·구동사를 설치 없이 공부하세요.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="VocaBloom">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ICON_192}}">
+  <link rel="apple-touch-icon" href="{{APPLE_TOUCH_ICON}}">
+  <style>{{APP_CSS}}</style>
+  <title>VocaBloom — 영어 단어 학습</title>
+</head>
+<body>
+  <div id="app" class="app-host" aria-live="polite">
+    <div class="boot-screen">
+      <img class="boot-logo" src="{{ICON_192}}" alt="">
+      <div class="boot-title">VocaBloom</div>
+      <div class="boot-text">학습 데이터를 준비하는 중…</div>
+      <div class="boot-bar"><span></span></div>
+    </div>
+  </div>
+  <div id="toast-root" class="toast-root" aria-live="assertive"></div>
+  <div id="modal-root"></div>
+  <noscript>
+    <div class="noscript">이 앱을 사용하려면 JavaScript를 켜 주세요.</div>
+  </noscript>
+  <script>{{VOCABULARY_DATA}}</script>
+  <script>{{APP_BUNDLE}}</script>
+</body>
+</html>

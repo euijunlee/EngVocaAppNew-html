@@ -1,30 +1,11 @@
 /* VocaBloom service worker — offline-first app shell with a fresh-data fallback. */
-const VERSION = 'vocabloom-v5';
+const VERSION = 'vocabloom-v6';
 const CORE = [
-  './',
   './index.html',
-  './css/app.css?v=4',
-  './js/app.bundle.js?v=5',
-  './js/core.js',
-  './js/store.js',
-  './js/ui.js',
-  './js/screens.js',
   './manifest.webmanifest',
-  './data/vocabulary.json',
-  './data/vocabulary-data.js?v=5',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/apple-touch-icon.png',
-  './assets/icon_vocabulary.png',
-  './assets/icon_wrong_answer.png',
-  './assets/icon_quiz.png',
-  './assets/icon_flashcard.png',
-  './assets/illust_student.png',
-  './assets/illust_student_male.png',
-  './assets/illust_essential_deck.png',
-  './assets/illust_my_vocabulary.png',
-  './assets/illust_wrong_answer.png',
-  './assets/illust_correct_result.png'
+  './assets/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {
